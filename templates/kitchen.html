@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Bếp - Kitchen Display System (KDS)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.js"></script>
+    <style>
+        body { 
+            font-family: system-ui, -apple-system, sans-serif; 
+            background: #333; 
+            color: white; 
+            margin: 0;
+        }
+        h1 { 
+            text-align: center; 
+            margin: 10px 0;
+            color: #f4f4f4;
+        }
+        #kds-container {
+            display: flex;
+            flex-wrap: wrap; /* Cho phép xuống dòng */
+            align-items: flex-start; /* Căn các ticket lên trên */
+            gap: 15px;
+            padding: 15px;
+        }
+        
+        /* CSS chung cho ticket */
+        .order-ticket {
+            width: 300px;
+            background: #f4f4f4;
+            color: #333;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* Header của ticket */
+        .ticket-header {
+            padding: 12px 15px;
+            font-weight: bold;
+            font-size: 1.1em;
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px solid #ddd;
+            border-top-left-radius: 8px;
+            border-top-right-radius: 8px;
+        }
+        
+        /* Phân biệt màu sắc */
+        .header-instore {
+            background: #ffc107; /* Vàng */
+            color: #333;
+        }
+        .header-online {
+            background: #007bff; /* Xanh */
+            color: white;
+        }
+        
+        /* Body của ticket */
+        .ticket-body { 
+            padding: 15px; 
+            flex-grow: 1;
+        }
+        .ticket-body ul { 
+            list-style: none; 
+            padding-left: 0; 
+            margin: 0; 
+        }
+        .ticket-body li {
+            font-size: 1.25em; /* To rõ */
+            padding: 8px 0;
+            border-bottom: 1px dashed #ccc;
+        }
+        .ticket-body li:last-child {
+            border-bottom: none;
+        }
+        .ticket-body li span { 
+            font-weight: bold; 
+            margin-right: 15px; 
+            color: #d9534f; /* Màu đỏ cho số lượng */
+        }
+        
+        /* Thông tin khách (cho đơn online) */
+        .customer-info {
+            padding-bottom: 10px;
+            border-bottom: 1px solid #ccc;
+            margin-bottom: 10px;
+            font-size: 0.95em;
+        }
+        
+        /* Footer của ticket (chứa nút) */
+        .ticket-footer { 
+            padding: 10px; 
+            background: #eee;
+            border-top: 1px solid #ddd;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+        }
+        .btn-done {
+            width: 100%;
+            padding: 12px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        
+        /* Phân biệt màu nút */
+        .btn-done-instore {
+            background: #dc3545; /* Đỏ */
+            color: white;
+        }
+        .btn-done-instore:hover { background: #c82333; }
+        
+        .btn-done-online {
+            background: #0069d9; /* Xanh đậm */
+            color: white;
+        }
+        .btn-done-online:hover { background: #0056b3; }
+    </style>
+</head>
+<body>
+
+    <h1>Màn hình Bếp (KDS)</h1>
+    <div id="kds-container">
+        </div>
+
+    <script>
+        const socket = io(); // Kết nối Socket.IO
+        const kdsContainer = document.getElementById('kds-container');
+        
+        // Biến toàn cục để tra cứu tên bàn (nếu cần)
+        let allTables = [];
+
+        // ------------------------------------
+        // LẮNG NGHE ĐƠN TẠI BÀN (TỪ POS)
+        // ------------------------------------
+        socket.on('new_order', (order) => {
+            console.log('Order TẠI BÀN mới!', order);
+            addInStoreOrderToKDS(order);
+        });
+
+        // ------------------------------------
+        // LẮNG NGHE ĐƠN ONLINE (TỪ WEB)
+        // ------------------------------------
+        socket.on('new_online_order', (order) => {
+            console.log('Order ONLINE mới!', order);
+            addOnlineOrderToKDS(order);
+        });
+        
+        // ------------------------------------
+        // HÀM VẼ TICKET (TẠI BÀN)
+        // ------------------------------------
+        function addInStoreOrderToKDS(order) {
+            // TODO: Dùng allTables để tra cứu tên bàn từ order.table_id
+            const tableName = `Bàn ${order.table_id.slice(-4)}`; // Tạm dùng 4 số cuối ID
+            const orderId = order._id.$oid;
+            
+            // Tạo danh sách món ăn
+            const itemsHtml = order.items.map(item => `
+                <li><span>${item.quantity}x</span> ${item.menu_name}</li>
+            `).join('');
+
+            // Tạo ticket
+            const ticket = document.createElement('div');
+            ticket.className = 'order-ticket';
+            ticket.id = `order-${orderId}`;
+            ticket.innerHTML = `
+                <div class="ticket-header header-instore">
+                    <span>${tableName}</span>
+                    <span>${new Date(order.created_at.$date).toLocaleTimeString('vi-VN')}</span>
+                </div>
+                <div class="ticket-body">
+                    <ul>${itemsHtml}</ul>
+                </div>
+                <div class="ticket-footer">
+                    <button class="btn-done btn-done-instore" onclick="completeOrder('${orderId}', 'served')">
+                        HOÀN THÀNH
+                    </button>
+                </div>
+            `;
+            kdsContainer.prepend(ticket); // Thêm vào đầu danh sách
+        }
+        
+        // ------------------------------------
+        // HÀM VẼ TICKET (ONLINE)
+        // ------------------------------------
+        function addOnlineOrderToKDS(order) {
+            const orderId = order._id.$oid;
+            const customer = order.customer_info;
+            
+            const itemsHtml = order.items.map(item => `
+                <li><span>${item.quantity}x</span> ${item.menu_name}</li>
+            `).join('');
+
+            const ticket = document.createElement('div');
+            ticket.className = 'order-ticket';
+            ticket.id = `order-${orderId}`;
+            ticket.innerHTML = `
+                <div class="ticket-header header-online">
+                    <span>GIAO HÀNG (ONLINE)</span>
+                    <span>${new Date(order.created_at.$date).toLocaleTimeString('vi-VN')}</span>
+                </div>
+                <div class="ticket-body">
+                    <div class="customer-info">
+                        <strong>Khách:</strong> ${customer.name} - ${customer.phone}<br>
+                        <strong>Địa chỉ:</strong> ${customer.address}
+                    </div>
+                    <ul>${itemsHtml}</ul>
+                </div>
+                <div class="ticket-footer">
+                    <button class="btn-done btn-done-online" onclick="completeOrder('${orderId}', 'completed')">
+                        HOÀN THÀNH (ĐÃ GIAO)
+                    </button>
+                </div>
+            `;
+            kdsContainer.prepend(ticket);
+        }
+
+        // ------------------------------------
+        // HÀM HOÀN THÀNH (DÙNG CHUNG)
+        // ------------------------------------
+        async function completeOrder(orderId, newStatus) {
+            try {
+                // API này chúng ta đã tạo ở Phase 3
+                const response = await fetch(`/api/orders/${orderId}/status`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: newStatus }) 
+                });
+                
+                if (response.ok) {
+                    // Xóa ticket khỏi màn hình KDS
+                    const ticket = document.getElementById(`order-${orderId}`);
+                    if (ticket) {
+                        ticket.remove();
+                    }
+                } else {
+                    alert('Lỗi: Không thể cập nhật trạng thái order.');
+                }
+            } catch (error) {
+                console.error('Lỗi:', error);
+            }
+        }
+        
+        // (Tùy chọn) Tải thông tin bàn khi khởi động để tra cứu tên
+        async function fetchInitialTables() {
+            try {
+                const response = await fetch('/api/tables');
+                allTables = await response.json();
+                
+                // TODO: Bạn có thể fetch các order "preparing" / "online_pending"
+                // đang có sẵn khi tải lại trang KDS
+            } catch (e) {
+                console.error("Không thể tải thông tin bàn", e);
+            }
+        }
+        
+        fetchInitialTables();
+
+    </script>
+</body>
+</html>

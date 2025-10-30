@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Menu Nhà hàng</title>
+    <style>
+        /* ------------------------- */
+        /* 1. NÂNG CẤP TỔNG THỂ */
+        /* ------------------------- */
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            background: #f8f9fa; /* Nền xám rất nhạt */
+        }
+
+        /* ------------------------- */
+        /* 2. HEADER */
+        /* ------------------------- */
+        .menu-header {
+            background: #343a40; /* Màu xám đen */
+            color: white;
+            text-align: center;
+            padding: 40px 20px;
+        }
+        .menu-header h1 {
+            margin: 0;
+            font-size: 2.8em;
+            font-weight: 700;
+        }
+        .menu-header p {
+            margin: 10px 0 0;
+            font-size: 1.2em;
+            color: #ced4da; /* Màu xám nhạt */
+        }
+
+        /* ------------------------- */
+        /* 3. LAYOUT MENU */
+        /* ------------------------- */
+        .menu-container {
+            max-width: 1200px;
+            margin: 40px auto; /* Căn giữa */
+            padding: 0 20px;
+        }
+        
+        .category-group {
+            margin-bottom: 45px;
+        }
+        
+        .category-title {
+            font-size: 2.2em;
+            font-weight: 600;
+            color: #212529; /* Màu đen nhạt */
+            border-bottom: 3px solid #dee2e6;
+            padding-bottom: 15px;
+            margin-bottom: 25px;
+        }
+
+        /* Dùng layout Grid (lưới) */
+        .menu-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 30px; /* Khoảng cách giữa các món */
+        }
+
+        /* ------------------------- */
+        /* 4. THẺ MÓN ĂN (CARD) */
+        /* ------------------------- */
+        .menu-item-card {
+            background: #ffffff;
+            border: 1px solid #e9ecef;
+            border-radius: 12px; /* Bo góc nhiều hơn */
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            overflow: hidden; /* Giữ ảnh bo góc theo card */
+            display: flex;
+            flex-direction: column; /* Bố cục dọc: ảnh trên, chữ dưới */
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .menu-item-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+        }
+
+        .menu-item-card img {
+            width: 100%;
+            height: 180px; /* Ảnh cao hơn */
+            object-fit: cover;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .item-details {
+            padding: 20px;
+            flex-grow: 1; 
+            display: flex;
+            flex-direction: column;
+        }
+
+        .item-details h3 {
+            margin: 0 0 10px 0;
+            font-size: 1.4em;
+            color: #333;
+        }
+        .item-details .price {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #28a745; /* Màu xanh lá cây */
+            margin-bottom: 15px;
+        }
+        
+        /* ------------------------- */
+        /* 5. NÚT THÊM VÀ GIỎ HÀNG */
+        /* ------------------------- */
+        .add-to-cart-btn {
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            padding: 10px;
+            font-size: 1em;
+            font-weight: 500;
+            cursor: pointer;
+            margin-top: auto; /* Đẩy nút xuống dưới cùng card */
+        }
+        .add-to-cart-btn:hover { background: #0056b3; }
+        
+        /* Nút giỏ hàng nổi */
+        #cart-button {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #d9534f;
+            color: white;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            border: none;
+            font-size: 1.5em;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            cursor: pointer;
+            z-index: 100;
+        }
+        #cart-count {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: white;
+            color: #d9534f;
+            border-radius: 50%;
+            padding: 2px 7px;
+            font-size: 0.6em;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="menu-header">
+        <h1>Thực Đơn Nhà Hàng</h1>
+        <p>Chọn món và đặt giao hàng ngay!</p>
+    </div>
+
+    <div class="menu-container">
+        <div id="menu-content">
+            </div>
+    </div>
+
+    <button id="cart-button" onclick="goToCart()">
+        🛒
+        <span id="cart-count">0</span>
+    </button>
+
+    <script>
+        // Khởi tạo giỏ hàng từ localStorage
+        let cart = JSON.parse(localStorage.getItem('onlineCart')) || {};
+
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchAndRenderMenu();
+            updateCartCount();
+        });
+
+        async function fetchAndRenderMenu() {
+            try {
+                // 1. Tải menu
+                const response = await fetch('/api/menu_items');
+                let items = await response.json();
+                
+                // Lọc các món không "available"
+                items = items.filter(item => item.available);
+                
+                // 2. Gom nhóm theo category
+                const categories = {};
+                items.forEach(item => {
+                    if (!categories[item.category]) {
+                        categories[item.category] = [];
+                    }
+                    categories[item.category].push(item);
+                });
+
+                const menuContent = document.getElementById('menu-content');
+                menuContent.innerHTML = '';
+
+                // 3. Render HTML
+                for (const categoryName in categories) {
+                    const categoryDiv = document.createElement('div');
+                    categoryDiv.className = 'category-group';
+                    
+                    let itemsGridHtml = '';
+                    categories[categoryName].forEach(item => {
+                        const itemId = item._id.$oid;
+                        
+                        // HTML cho mỗi card
+                        itemsGridHtml += `
+                            <div class="menu-item-card" data-id="${itemId}" data-name="${item.name}" data-price="${item.price}">
+                                <img src="/static/${item.image_url}" alt="${item.name}" onerror="this.style.display='none'">
+                                <div class="item-details">
+                                    <h3>${item.name}</h3>
+                                    <div class="price">${item.price.toLocaleString('vi-VN')} VNĐ</div>
+                                    <button class="add-to-cart-btn" onclick="addToCart(this)">Thêm vào giỏ</button>
+                                </div>
+                            </div>
+                        `;
+                    });
+
+                    // Gắn vào DOM
+                    categoryDiv.innerHTML = `
+                        <h2 class="category-title">${categoryName}</h2>
+                        <div class="menu-grid">
+                            ${itemsGridHtml}
+                        </div>
+                    `;
+                    menuContent.appendChild(categoryDiv);
+                }
+                
+            } catch (error) {
+                console.error('Lỗi tải menu:', error);
+                menuContent.innerHTML = '<p>Không thể tải menu. Vui lòng thử lại sau.</p>';
+            }
+        }
+        
+        // ------------------------- */
+        // LOGIC GIỎ HÀNG
+        // ------------------------- */
+        
+        function addToCart(button) {
+            const card = button.closest('.menu-item-card');
+            const id = card.dataset.id;
+            const name = card.dataset.name;
+            const price = parseFloat(card.dataset.price);
+
+            if (cart[id]) {
+                // Đã có, tăng số lượng
+                cart[id].quantity++;
+            } else {
+                // Thêm mới
+                cart[id] = { name: name, price: price, quantity: 1 };
+            }
+            
+            // Lưu vào localStorage
+            localStorage.setItem('onlineCart', JSON.stringify(cart));
+            // Cập nhật số trên icon
+            updateCartCount();
+            button.innerText = "✓ Đã thêm";
+            button.disabled = true;
+            button.style.background = "#28a745"; // Đổi sang màu xanh lá
+
+            // Quay lại bình thường sau 1 giây
+            setTimeout(() => {
+                button.innerText = "Thêm vào giỏ";
+                button.disabled = false;
+                button.style.background = "#007bff"; // Quay lại màu xanh dương
+            }, 1000);
+        }
+
+        
+        function updateCartCount() {
+            // Đếm tổng số lượng
+            const count = Object.keys(cart).reduce((sum, key) => sum + cart[key].quantity, 0);
+            document.getElementById('cart-count').innerText = count;
+        }
+
+        function goToCart() {
+            // Chuyển sang trang cart.html
+            window.location.href = '/cart';
+        }
+    </script>
+</body>
+</html>

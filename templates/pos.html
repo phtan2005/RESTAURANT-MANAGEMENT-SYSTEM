@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>POS - Thu Ngân</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.js"></script>
+    <style>
+        /* ------------------------- */
+        /* 1. NÂNG CẤP TỔNG THỂ */
+        /* ------------------------- */
+        :root {
+            --color-available: #28a745;
+            --color-occupied: #d9534f;
+            --color-reserved: #ffc107;
+            --color-primary: #007bff;
+        }
+        
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            background-color: #f4f7f6; /* Nền xám nhạt */
+        }
+        
+        #left-panel, #mid-panel, #right-panel {
+            padding: 20px;
+            overflow-y: auto;
+            height: 100vh;
+            box-sizing: border-box; /* Quan trọng */
+        }
+        
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            margin-top: 0;
+        }
+
+        /* ------------------------- */
+        /* 2. NÂNG CẤP PANEL BÀN (TRÁI) */
+        /* ------------------------- */
+        #left-panel {
+            width: 30%;
+            background: #ffffff;
+            box-shadow: 1px 0 4px rgba(0,0,0,0.05); /* Thêm bóng đổ */
+            z-index: 10;
+        }
+        #table-container { 
+            display: flex; 
+            flex-wrap: wrap; 
+            gap: 15px; 
+        }
+        .table-card {
+            width: 85px;
+            height: 85px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1.1em;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .table-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        }
+        
+        /* Màu trạng thái tinh tế hơn */
+        .status-available {
+            background: #e6f7f0;
+            border-bottom: 3px solid var(--color-available);
+            color: #1e6643;
+        }
+        .status-occupied {
+            background: #fdebee;
+            border-bottom: 3px solid var(--color-occupied);
+            color: #a32a27;
+        }
+        .status-reserved {
+            background: #fff8e1;
+            border-bottom: 3px solid var(--color-reserved);
+            color: #7a5a00;
+        }
+        
+        /* Trạng thái được chọn đẹp hơn */
+        .table-card.selected {
+            border: 2px solid var(--color-primary);
+            box-shadow: 0 0 10px 3px rgba(0,123,255,0.3);
+            transform: scale(1.05);
+        }
+
+        /* ------------------------- */
+        /* 3. NÂNG CẤP PANEL MENU (GIỮA) */
+        /* ------------------------- */
+        #mid-panel {
+            width: 40%;
+            border-left: 1px solid #eee;
+            border-right: 1px solid #eee;
+        }
+        
+        /* (MỚI) CSS cho phân loại (Category) */
+        .category-group {
+            margin-bottom: 20px;
+        }
+        .category-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: var(--color-occupied);
+            padding-bottom: 5px;
+            border-bottom: 2px solid #f0f0f0;
+            margin-bottom: 10px;
+        }
+        .menu-items-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        /* Style cho item menu (từ bước trước) */
+        .menu-item {
+            width: 120px; border: 1px solid #ddd; border-radius: 5px;
+            cursor: pointer; background: #fff; text-align: center;
+            padding-bottom: 5px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            transition: transform 0.2s;
+        }
+        .menu-item:hover { background: #f0f0f0; transform: scale(1.03); }
+        .menu-item img {
+            width: 100%; height: 90px; object-fit: cover;
+            border-top-left-radius: 5px; border-top-right-radius: 5px;
+        }
+        .menu-item strong {
+            display: block; padding: 5px 3px 2px 3px; font-size: 0.9em;
+            color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .menu-item span {
+            font-size: 0.85em; color: var(--color-occupied); font-weight: bold;
+        }
+
+        /* ------------------------- */
+        /* 4. NÂNG CẤP PANEL ORDER (PHẢI) */
+        /* ------------------------- */
+        #right-panel {
+            width: 30%;
+            background: #fdfdfd;
+        }
+        
+        /* Style cho giỏ hàng (order hiện tại) */
+        #order-items-list {
+            list-style: none;
+            padding: 0;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+        #order-items-list li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 5px;
+            border-bottom: 1px dashed #ddd;
+        }
+        #order-items-list li span:first-child { color: #333; font-weight: 500; }
+        #order-items-list li span:last-child { font-weight: bold; }
+
+        /* Nổi bật phần tổng tiền */
+        #total-section {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px;
+            background: #e9ecef;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+        #total-section strong {
+            font-size: 1.25em;
+            color: #333;
+        }
+        #total-section #total-amount {
+            color: var(--color-occupied);
+            font-size: 1.25em;
+        }
+
+        /* Nút bấm */
+        #btn-submit-order, #btn-checkout {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        #btn-submit-order { background: var(--color-available); color: white; }
+        #btn-submit-order:hover { background: #218838; }
+        #btn-submit-order:disabled { background: #ccc; cursor: not-allowed; }
+        
+        #btn-checkout {
+            background: var(--color-occupied); color: white;
+            display:none; /* Giữ nguyên logic ẩn/hiện */
+        }
+        #btn-checkout:hover { background: #c82333; }
+        #btn-submit-order:active, #btn-checkout:active { transform: scale(0.99); }
+
+        /* Style cho order đang xử lý */
+        #existing-orders h4 { margin-top: 20px; }
+        #existing-orders-list {
+            list-style: none;
+            padding: 0;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        #existing-orders-list li {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 10px 15px;
+            margin-bottom: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            font-size: 0.9em;
+        }
+        /* Thêm viền màu theo trạng thái */
+        .existing-order-preparing { border-left: 5px solid var(--color-reserved); }
+        .existing-order-served { border-left: 5px solid var(--color-available); }
+        #existing-orders-list ul {
+            padding-left: 20px;
+            margin: 5px 0 0 0;
+            color: #555;
+        }
+
+        /* ------------------------- */
+        /* (MỚI) CSS CHO MODAL THANH TOÁN */
+        /* ------------------------- */
+        .modal-overlay {
+            display: none; /* Ẩn mặc định */
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal-content {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            width: 400px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+        .modal-content h3 {
+            margin-top: 0;
+            font-size: 1.5em;
+        }
+        .modal-buttons {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 20px;
+        }
+        .modal-buttons button {
+            padding: 12px 20px;
+            font-size: 1em;
+            font-weight: bold;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            min-width: 120px;
+        }
+        #qr-amount {
+            font-size: 1.4em;
+            font-weight: bold;
+            color: var(--color-occupied);
+            margin: 15px 0;
+        }
+        #qr-image {
+            width: 250px;
+            height: 250px;
+            margin: 10px auto;
+            border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="left-panel">
+        <h2>Chọn Bàn</h2>
+        <div id="table-container"></div>
+    </div>
+
+    <div id="mid-panel">
+        <h2>Chọn Món</h2>
+        <div id="menu-container">
+            </div>
+    </div>
+
+    <div id="right-panel">
+        <div id="order-summary">
+            <h3>Order: <span id="selected-table-name">...</span></h3>
+            <button id="btn-checkout" onclick="handleCheckout()">
+                THANH TOÁN BÀN NÀY
+            </button>
+            <ul id="order-items-list"></ul>
+            
+            <div id="total-section">
+                <strong>Tổng cộng:</strong>
+                <strong id="total-amount">0 VNĐ</strong>
+            </div>
+            
+            <button id="btn-submit-order" disabled>Gửi Order</button>
+        </div>
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+        <div id="existing-orders">
+            <h4>Order đang xử lý:</h4>
+            <ul id="existing-orders-list"></ul>
+        </div>
+    </div>
+
+    
+    <div id="payment-method-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3>Chọn phương thức thanh toán</h3>
+            <div class="modal-buttons">
+                <button style="background: #f0f0f0;" onclick="proceedWithCheckout('cash')">
+                    Tiền mặt
+                </button>
+                <button style="background: var(--color-primary); color: white;" onclick="showQrModal()">
+                    Quét QR
+                </button>
+            </div>
+            <button style="margin-top: 15px; background: none; border: none; color: #777; cursor: pointer;" 
+                    onclick="closeModal('payment-method-modal')">
+                Hủy
+            </button>
+        </div>
+    </div>
+    
+    <div id="qr-payment-modal" class="modal-overlay">
+        <div class="modal-content">
+            <h3>Quét mã QR để thanh toán</h3>
+            <div id="qr-amount">Tổng: 0 VNĐ</div>
+            <img id="qr-image" src="/static/images/qr_payment.png" alt="Mã QR Thanh toán">
+            
+            <p>Ngân hàng: ... | Số tài khoản: ...</p>
+            
+            <button style="background: var(--color-available); color: white; width: 100%;" 
+                    onclick="proceedWithCheckout('qr')">
+                Khách đã thanh toán
+            </button>
+            <button style="margin-top: 10px; background: none; border: none; color: #777; cursor: pointer;" 
+                    onclick="closeModal('qr-payment-modal')">
+                Hủy
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        const socket = io(); 
+        
+        const tableContainer = document.getElementById('table-container');
+        const menuContainer = document.getElementById('menu-container');
+        const orderItemsList = document.getElementById('order-items-list');
+        const totalAmountEl = document.getElementById('total-amount');
+        const selectedTableNameEl = document.getElementById('selected-table-name');
+        const submitOrderBtn = document.getElementById('btn-submit-order');
+        const existingOrdersList = document.getElementById('existing-orders-list');
+        const checkoutBtn = document.getElementById('btn-checkout');
+        
+        let allTables = [];
+        let allMenuItems = [];
+        let currentOrder = [];
+        let selectedTableId = null;
+
+        // Biến toàn cục để lưu tổng tiền của các order ĐÃ GỬI
+        let existingOrdersTotal = 0;
+        // Biến toàn cục lưu tổng tiền LÚC NHẤN NÚT thanh toán
+        let checkoutTotal = 0; 
+
+        // -----------------
+        // 1. TẢI DỮ LIỆU BAN ĐẦU
+        // -----------------
+        async function fetchTables() {
+            const response = await fetch('/api/tables');
+            allTables = await response.json();
+            renderTables();
+        }
+
+        async function fetchMenu() {
+            const response = await fetch('/api/menu_items');
+            const items = await response.json();
+            allMenuItems = items.filter(item => item.available); 
+            renderMenu();
+        }
+
+        function renderTables() {
+            tableContainer.innerHTML = '';
+            allTables.forEach(table => {
+                const card = document.createElement('div');
+                card.className = `table-card status-${table.status}`;
+                card.innerText = `Bàn ${table.table_number}`;
+                card.dataset.id = table._id.$oid;
+                card.dataset.name = `Bàn ${table.table_number}`;
+                
+                if (table._id.$oid === selectedTableId) {
+                    card.classList.add('selected');
+                }
+                
+                card.onclick = () => select_table(table);
+                tableContainer.appendChild(card);
+            });
+        }
+        
+        // Nâng cấp để gom nhóm theo Category
+        function renderMenu() {
+            menuContainer.innerHTML = ''; 
+            
+            const categories = {};
+            allMenuItems.forEach(item => {
+                if (!categories[item.category]) {
+                    categories[item.category] = [];
+                }
+                categories[item.category].push(item);
+            });
+
+            for (const categoryName in categories) {
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'category-group';
+
+                const title = document.createElement('h3');
+                title.className = 'category-title';
+                title.innerText = categoryName;
+                groupDiv.appendChild(title);
+
+                const grid = document.createElement('div');
+                grid.className = 'menu-items-grid';
+
+                categories[categoryName].forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = 'menu-item';
+                    
+                    card.innerHTML = `
+                        <img src="/static/${item.image_url}" alt="${item.name}" onerror="this.style.display='none'">
+                        <strong>${item.name}</strong>
+                        <span>${item.price.toLocaleString('vi-VN')}</span>
+                    `;
+                    
+                    card.onclick = () => add_to_order(item);
+                    grid.appendChild(card);
+                });
+
+                groupDiv.appendChild(grid);
+                menuContainer.appendChild(groupDiv);
+            }
+        }
+        
+        // -----------------
+        // 2. LOGIC NGHIỆP VỤ POS
+        // -----------------
+        
+        function select_table(table) {
+            if (table.status === 'occupied') {
+                fetchExistingOrders(table._id.$oid); // Sẽ gán giá trị cho existingOrdersTotal
+                checkoutBtn.style.display = 'block'; 
+            } else {
+                existingOrdersTotal = 0; // Reset tổng tiền nếu bàn trống
+                existingOrdersList.innerHTML = '';
+                checkoutBtn.style.display = 'none'; 
+            }
+            
+            selectedTableId = table._id.$oid;
+            selectedTableNameEl.innerText = `Bàn ${table.table_number}`;
+            
+            document.querySelectorAll('.table-card').forEach(c => c.classList.remove('selected'));
+            document.querySelector(`.table-card[data-id="${selectedTableId}"]`).classList.add('selected');
+            
+            clearCurrentOrder();
+            updateSubmitButton();
+        }
+        
+        // Nâng cấp để tính tổng tiền
+        async function fetchExistingOrders(tableId) {
+            existingOrdersList.innerHTML = '<li>Đang tải...</li>';
+            const response = await fetch(`/api/orders/table/${tableId}`);
+            const orders = await response.json();
+            
+            existingOrdersList.innerHTML = '';
+            existingOrdersTotal = 0; // Reset và tính lại
+            
+            if (orders.length === 0) {
+                existingOrdersList.innerHTML = '<li>Không có order nào.</li>';
+                return;
+            }
+            
+            orders.forEach(order => {
+                existingOrdersTotal += order.total_amount; // Tính tổng tiền
+                
+                const itemsHtml = order.items.map(i => `<li>${i.quantity} x ${i.menu_name}</li>`).join('');
+                const statusClass = order.status === 'preparing' ? 'existing-order-preparing' : 'existing-order-served';
+
+                existingOrdersList.innerHTML += `
+                    <li class="${statusClass}"> 
+                        <strong>ID: ${order._id.$oid.slice(-5)} (Status: ${order.status})</strong>
+                        <ul>${itemsHtml}</ul>
+                    </li>
+                `;
+            });
+        }
+
+        function add_to_order(menuItem) {
+            if (!selectedTableId) {
+                alert('Vui lòng chọn bàn trước!');
+                return;
+            }
+
+            const existingItem = currentOrder.find(item => item.menu_id === menuItem._id.$oid);
+            
+            if (existingItem) {
+                existingItem.quantity++;
+            } else {
+                currentOrder.push({
+                    menu_id: menuItem._id.$oid,
+                    menu_name: menuItem.name,
+                    price: menuItem.price,
+                    quantity: 1
+                });
+            }
+            renderCurrentOrder();
+        }
+
+        function renderCurrentOrder() {
+            orderItemsList.innerHTML = '';
+            let total = 0;
+            
+            currentOrder.forEach(item => {
+                orderItemsList.innerHTML += `
+                    <li>
+                        <span>${item.quantity} x ${item.menu_name}</span>
+                        <span>${(item.price * item.quantity).toLocaleString('vi-VN')}</span>
+                    </li>
+                `;
+                total += item.price * item.quantity;
+            });
+            
+            totalAmountEl.innerText = total.toLocaleString('vi-VN') + ' VNĐ';
+            updateSubmitButton();
+        }
+        
+        function clearCurrentOrder() {
+            currentOrder = [];
+            renderCurrentOrder();
+        }
+
+        function updateSubmitButton() {
+            submitOrderBtn.disabled = !(selectedTableId && currentOrder.length > 0);
+        }
+
+        submitOrderBtn.onclick = async () => {
+            const orderData = {
+                table_id: selectedTableId,
+                items: currentOrder.map(item => ({ 
+                    menu_name: item.menu_name, 
+                    quantity: item.quantity, 
+                    price: item.price 
+                })),
+                total_amount: currentOrder.reduce((sum, item) => sum + (item.price * item.quantity), 0)
+            };
+
+            try {
+                const response = await fetch('/api/orders', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(orderData)
+                });
+                
+                if (response.ok) {
+                    alert('Gửi order thành công!');
+                    clearCurrentOrder();
+                    fetchExistingOrders(selectedTableId); // Tải lại để cộng dồn tiền
+                } else {
+                    alert('Lỗi khi gửi order.');
+                }
+            } catch (error) {
+                console.error('Lỗi:', error);
+            }
+        };
+
+        /* ------------------------- */
+        /* 3. (MỚI) LOGIC THANH TOÁN QR */
+        /* ------------------------- */
+
+        // Bước 1: Nhấn nút Thanh toán
+        function handleCheckout() {
+            if (!selectedTableId) {
+                alert('Chưa chọn bàn để thanh toán!');
+                return;
+            }
+            
+            if (currentOrder.length > 0) {
+                alert('Vui lòng nhấn "Gửi Order" các món mới trước khi thanh toán toàn bộ bàn!');
+                return;
+            }
+
+            if (existingOrdersTotal === 0) {
+                alert('Không có gì để thanh toán cho bàn này.');
+                return;
+            }
+            
+            checkoutTotal = existingOrdersTotal; 
+            
+            // Hiển thị Modal chọn phương thức
+            document.getElementById('payment-method-modal').style.display = 'flex';
+        }
+        
+        // Bước 2a: (Nếu chọn QR)
+        function showQrModal() {
+            document.getElementById('payment-method-modal').style.display = 'none';
+            
+            // Cập nhật số tiền vào modal QR
+            document.getElementById('qr-amount').innerText = `Tổng: ${checkoutTotal.toLocaleString('vi-VN')} VNĐ`;
+            
+            // Hiển thị modal QR
+            document.getElementById('qr-payment-modal').style.display = 'flex';
+        }
+
+        // Bước 2b: (Chọn Tiền mặt) hoặc Bước 3: (Xác nhận QR)
+        async function proceedWithCheckout(paymentMethod) {
+            // Ẩn tất cả modal
+            closeModal('payment-method-modal');
+            closeModal('qr-payment-modal');
+
+            // Hỏi SĐT (logic cũ)
+            const phone = prompt("Khách hàng có thẻ thành viên không?\nNhập SĐT (Bỏ trống nếu không có):");
+            
+            const requestBody = {
+                payment_method: paymentMethod // Gửi phương thức TT lên server
+            };
+            if (phone && phone.trim() !== "") {
+                requestBody.customer_phone = phone.trim();
+            }
+
+            try {
+                // Gọi API
+                const response = await fetch(`/api/checkout/table/${selectedTableId}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    let alertMessage = `Thanh toán thành công! (${paymentMethod})\nTổng cộng: ${result.total_amount.toLocaleString('vi-VN')} VNĐ.`;
+                    if (result.points_earned > 0) {
+                        alertMessage += `\n\nChúc mừng! Khách hàng đã tích lũy được ${result.points_earned} điểm.`;
+                    }
+                    alert(alertMessage);
+
+                    // Dọn dẹp
+                    existingOrdersTotal = 0;
+                    checkoutTotal = 0;
+                    fetchExistingOrders(selectedTableId);
+                    checkoutBtn.style.display = 'none';
+                    
+                    // Hỏi in hóa đơn
+                    const sale_id = result.sale_id;
+                    if (confirm('Bạn có muốn in hóa đơn?')) {
+                        window.open(`/api/invoice/${sale_id}`, '_blank');
+                    }
+                } else {
+                    alert('Lỗi: ' + result.message);
+                }
+            } catch (error) {
+                console.error('Lỗi thanh toán:', error);
+            }
+        }
+        
+        // Helper đóng modal
+        function closeModal(modalId) {
+            document.getElementById(modalId).style.display = 'none';
+        }
+        
+        // -----------------
+        // 4. LẮNG NGHE SOCKETIO
+        // -----------------
+        
+        socket.on('table_status_update', (data) => {
+            console.log('Socket: Bàn cập nhật', data);
+            const table = allTables.find(t => t._id.$oid === data.table_id);
+            if (table) {
+                table.status = data.status;
+                renderTables(); 
+            }
+        });
+        
+        socket.on('order_status_update', (data) => {
+            console.log('Socket: Order cập nhật', data);
+            if (selectedTableId) {
+                fetchExistingOrders(selectedTableId);
+            }
+            alert(`Order ${data.order_id.slice(-5)} đã đổi thành ${data.status}`);
+        });
+
+        // Khởi chạy
+        fetchTables();
+        fetchMenu();
+    </script>
+</body>
+</html>

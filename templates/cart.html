@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giỏ Hàng Của Bạn</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 0; background: #f8f9fa; }
+        .container { max-width: 700px; margin: 40px auto; padding: 20px; background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        h1 { text-align: center; }
+        #cart-items { list-style: none; padding: 0; }
+        #cart-items li { display: flex; justify-content: space-between; align-items: center; padding: 15px 0; border-bottom: 1px solid #eee; }
+        #cart-items li:last-child { border: none; }
+        #total { font-size: 1.5em; font-weight: bold; text-align: right; margin-top: 20px; color: #d9534f; }
+        
+        /* Form Checkout */
+        .checkout-form { margin-top: 30px; }
+        .checkout-form h2 { border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: 500; }
+        .form-group input, .form-group textarea {
+            width: 95%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 1em;
+        }
+        #submit-order {
+            width: 100%;
+            padding: 15px;
+            background: #28a745;
+            color: white;
+            font-size: 1.2em;
+            font-weight: bold;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        #submit-order:disabled { background: #ccc; }
+
+        /* ------------------------- */
+        /* ✨ (MỚI) CSS CHO 2 NÚT MỚI ✨ */
+        /* ------------------------- */
+        .cart-nav {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .back-btn {
+            text-decoration: none;
+            color: #007bff;
+            font-weight: 500;
+        }
+        .clear-cart-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="cart-nav">
+            <a href="/menu" class="back-btn">&larr; Quay lại Menu</a>
+        </div>
+        
+        <h1>Giỏ Hàng Của Bạn</h1>
+        <ul id="cart-items">
+            </ul>
+        
+        <div style="display: flex; justify-content: flex-end; align-items: center; gap: 20px;">
+            <button type="button" class="clear-cart-btn" onclick="clearCart()">Xóa toàn bộ giỏ hàng</button>
+            <div id="total">Tổng: 0 VNĐ</div>
+        </div>
+
+        <form class="checkout-form" id="checkout-form">
+            <h2>Thông tin Giao hàng</h2>
+            <div class="form-group">
+                <label for="name">Họ và Tên:</label>
+                <input type="text" id="name" required>
+            </div>
+            <div class="form-group">
+                <label for="phone">Số điện thoại:</label>
+                <input type="tel" id="phone" required>
+            </div>
+            <div class="form-group">
+                <label for="address">Địa chỉ:</label>
+                <textarea id="address" rows="3" required></textarea>
+            </div>
+            <button type="submit" id="submit-order">XÁC NHẬN ĐẶT HÀNG</button>
+        </form>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const cartItemsContainer = document.getElementById('cart-items');
+            const totalEl = document.getElementById('total');
+            const form = document.getElementById('checkout-form');
+            const submitBtn = document.getElementById('submit-order');
+            
+            const cart = JSON.parse(localStorage.getItem('onlineCart')) || {};
+            
+            let total = 0;
+            if (Object.keys(cart).length === 0) {
+                cartItemsContainer.innerHTML = '<li>Giỏ hàng của bạn đang trống.</li>';
+                form.style.display = 'none';
+                return;
+            }
+
+            for (const itemId in cart) {
+                const item = cart[itemId];
+                const li = document.createElement('li');
+                li.innerHTML = `
+                    <span>
+                        <strong>${item.quantity} x</strong> ${item.name}
+                    </span>
+                    <strong>${(item.price * item.quantity).toLocaleString('vi-VN')} VNĐ</strong>
+                `;
+                cartItemsContainer.appendChild(li);
+                total += item.price * item.quantity;
+            }
+            totalEl.innerText = `Tổng: ${total.toLocaleString('vi-VN')} VNĐ`;
+
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                submitBtn.disabled = true;
+                submitBtn.innerText = "Đang xử lý...";
+                
+                const orderData = {
+                    customer_info: {
+                        name: document.getElementById('name').value,
+                        phone: document.getElementById('phone').value,
+                        address: document.getElementById('address').value,
+                    },
+                    items: Object.values(cart).map(item => ({
+                        menu_name: item.name,
+                        quantity: item.quantity,
+                        price: item.price
+                    }))
+                };
+
+                try {
+                    const response = await fetch('/api/online_order', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(orderData)
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (response.ok) {
+                        alert(result.message);
+                        localStorage.removeItem('onlineCart');
+                        window.location.href = '/menu';
+                    } else {
+                        // Đây là lỗi bạn đang gặp
+                        alert('Lỗi: ' + result.message); 
+                        submitBtn.disabled = false;
+                        submitBtn.innerText = "XÁC NHẬN ĐẶT HÀNG";
+                    }
+                } catch (error) {
+                    // Đây là lỗi ở bước trước (lỗi kết nối)
+                    alert('Lỗi kết nối. Vui lòng thử lại.');
+                    submitBtn.disabled = false;
+                    submitBtn.innerText = "XÁC NHẬN ĐẶT HÀNG";
+                }
+            });
+        });
+
+        /* ------------------------- */
+        /* ✨ (MỚI) HÀM XÓA GIỎ HÀNG ✨ */
+        /* ------------------------- */
+        function clearCart() {
+            if (confirm("Bạn có chắc chắn muốn xóa toàn bộ giỏ hàng không?")) {
+                localStorage.removeItem('onlineCart');
+                alert("Giỏ hàng đã được xóa!");
+                window.location.reload(); // Tải lại trang để thấy giỏ hàng trống
+            }
+        }
+    </script>
+</body>
+</html>
